@@ -11,6 +11,7 @@ services:
       SQLITE_PATH: /app/data/teamup.db
       UPLOAD_PATH: /app/data/uploads
       AUTH_BYPASS: "false"
+      ALLOW_UNVERIFIED_LOCAL_STUDENTS: ${TEAMUP_ALLOW_UNVERIFIED_LOCAL_STUDENTS:-false}
       SEED_DEMO: ${TEAMUP_SEED_DEMO:-true}
       APP_URL: ${TEAMUP_APP_URL:-http://localhost:3001}
       COOKIE_SECURE: "false"

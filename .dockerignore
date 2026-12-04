@@ -12,3 +12,5 @@ test-results
 playwright-report
 *.log
 *.tsbuildinfo
+
+db/Lab02_TeamUp.sql

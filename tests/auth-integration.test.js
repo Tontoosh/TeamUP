@@ -17,6 +17,7 @@ test('Registration, verification, login history, isolation, persistence and logo
     process.env.DB_DRIVER = 'sqlite';
     process.env.SQLITE_PATH = join(directory, 'auth.db');
     delete process.env.SMTP_HOST;
+    delete process.env.ALLOW_UNVERIFIED_LOCAL_STUDENTS;
     db = await connectDatabase();
     let app = createApp(db);
     let browser = client(app);
@@ -66,6 +67,20 @@ test('Registration, verification, login history, isolation, persistence and logo
     assert.equal((await browser.request('GET', '/auth/login-history')).status, 401);
     assert.equal((await db.get('SELECT COUNT(*) AS total FROM sessions WHERE user_id = ?', [user.id])).total, 1);
     // Only the newly logged out session is deleted; the older session survives restart.
+
+    process.env.ALLOW_UNVERIFIED_LOCAL_STUDENTS = 'true';
+    browser = client(createApp(db));
+    const localCredentials = { ...credentials, email: 'local-student@example.com' };
+    const registration = await browser.request('POST', '/auth/register', {
+      ...localCredentials, name: 'Туршилтын оюутан', school: 'МУИС', major: 'Программ хангамж',
+    });
+    assert.equal(registration.status, 201);
+    assert.equal(registration.data.verificationRequired, false);
+    assert.equal((await browser.request('POST', '/auth/login', {
+      ...localCredentials, password: 'Incorrect123!',
+    })).status, 401);
+    assert.equal((await browser.request('POST', '/auth/login', localCredentials)).status, 200);
+    assert.equal((await browser.request('GET', '/auth/me')).data.user.email, localCredentials.email);
   } finally {
     if (db) await db.close();
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];

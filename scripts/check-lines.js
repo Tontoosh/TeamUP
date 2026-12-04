@@ -15,6 +15,8 @@ async function visit(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (ignored.has(entry.name)) continue;
     const path = join(directory, entry.name);
+    // The standalone database coursework scripts are run as complete lab exercises.
+    if (directory === '.' && entry.name === 'db' && entry.isDirectory()) continue;
     if (entry.isDirectory()) await visit(path);
     else if (extensions.has(extname(path))) {
       const source = await readFile(path, 'utf8');

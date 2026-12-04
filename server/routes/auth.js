@@ -16,6 +16,8 @@ const credentials = z.object({
 });
 export function authRoutes(db, { bypass = false } = {}) {
   const router = Router();
+  const allowLocalStudents =
+    process.env.ALLOW_UNVERIFIED_LOCAL_STUDENTS === 'true' && !process.env.SMTP_HOST;
   router.use(googleRoutes(db));
   router.get('/me', (req, res) =>
     res.json({
@@ -59,10 +61,15 @@ export function authRoutes(db, { bypass = false } = {}) {
       created_at: now(),
     };
     await db.insert('users', user);
-    await sendAccountLink(db, user, 'verify');
+    if (!allowLocalStudents) await sendAccountLink(db, user, 'verify');
     res
       .status(201)
-      .json({ message: 'Бүртгэл үүслээ. Имэйлээр ирсэн холбоосоор баталгаажуулна уу.' });
+      .json({
+        verificationRequired: !allowLocalStudents,
+        message: allowLocalStudents
+          ? 'Бүртгэл үүслээ. Нэвтэрч болно.'
+          : 'Бүртгэл үүслээ. Имэйлээр ирсэн холбоосоор баталгаажуулна уу.',
+      });
   });
   router.post('/login', async (req, res) => {
     const data = parse(credentials, req.body);
@@ -71,13 +78,14 @@ export function authRoutes(db, { bypass = false } = {}) {
       data.password,
       user?.password || '$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid'
     );
+    const canSignIn = user?.verified || (allowLocalStudents && user?.role === 'student');
     const outcome = !user || !valid ? 'invalid_credentials'
-      : !user.verified ? 'unverified' : user.status !== 'active' ? 'suspended' : 'success';
+      : !canSignIn ? 'unverified' : user.status !== 'active' ? 'suspended' : 'success';
     const attempt = { id: id(), user_id: user?.id || null, outcome, created_at: now() };
     if (outcome !== 'success') {
       await db.insert('login_attempts', attempt);
       check(user && valid, 'Имэйл эсвэл нууц үг буруу байна.', 401);
-      check(user.verified, 'Имэйл хаягаа баталгаажуулна уу.', 403);
+      check(canSignIn, 'Имэйл хаягаа баталгаажуулна уу.', 403);
       check(user.status === 'active', 'Бүртгэлийн эрх түдгэлзсэн байна.', 403);
     }
     const sessionUser = await db.transaction(async () => {
